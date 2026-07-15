@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>لوحة تحليل استبيان صحة العاملين</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --navy:#14356e;
+    --line:#1a3d7c;
+    --light:#eef2f9;
+  }
+  *{box-sizing:border-box;}
+  body{
+    font-family:"Segoe UI","Tahoma","Cairo",sans-serif;
+    background:#e9edf3;
+    margin:0;
+    padding:24px;
+    color:#0d2952;
+  }
+  .wrap{max-width:1200px;margin:0 auto;}
+  h1{color:var(--navy);text-align:center;}
+
+  /* ---- login ---- */
+  #loginBox{
+    max-width:380px;
+    margin:80px auto;
+    background:#fff;
+    border:2px solid var(--line);
+    border-radius:14px;
+    padding:28px;
+    text-align:center;
+  }
+  #loginBox h2{color:var(--navy);margin-top:0;}
+  #loginBox input{
+    width:100%;
+    padding:10px;
+    margin:8px 0;
+    border:1px solid #ccc;
+    border-radius:8px;
+    font-size:15px;
+    font-family:inherit;
+  }
+  #loginBox button{
+    width:100%;
+    background:var(--navy);
+    color:#fff;
+    border:none;
+    padding:11px;
+    border-radius:8px;
+    font-size:15px;
+    font-weight:bold;
+    cursor:pointer;
+    margin-top:6px;
+  }
+  #loginErr{color:#b3261e;font-size:14px;margin-top:8px;min-height:18px;}
+
+  /* ---- dashboard ---- */
+  #dashboard{display:none;}
+  .topbar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:18px;
+  }
+  #logoutBtn, #csvBtn, #refreshBtn{
+    background:var(--navy);
+    color:#fff;
+    border:none;
+    padding:8px 16px;
+    border-radius:8px;
+    cursor:pointer;
+    font-family:inherit;
+    font-size:14px;
+    margin-inline-start:8px;
+  }
+  .stat-cards{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:14px;
+    margin-bottom:20px;
+  }
+  .stat-card{
+    background:#fff;
+    border:2px solid var(--line);
+    border-radius:12px;
+    text-align:center;
+    padding:16px;
+  }
+  .stat-card .num{font-size:28px;font-weight:bold;color:var(--navy);}
+  .stat-card .lbl{font-size:13px;color:#555;}
+
+  .grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:18px;
+  }
+  .card{
+    background:#fff;
+    border:2px solid var(--line);
+    border-radius:12px;
+    padding:16px;
+    margin-bottom:18px;
+  }
+  .card h3{
+    margin:0 0 12px;
+    color:var(--navy);
+    text-align:center;
+    font-size:16px;
+    border-bottom:2px solid var(--light);
+    padding-bottom:8px;
+  }
+  .card.full{grid-column:1 / -1;}
+  canvas{max-height:320px;}
+
+  #loadingMsg{text-align:center;padding:40px;font-size:16px;color:var(--navy);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>لوحة تحليل استبيان صحة ورفاه العاملين</h1>
+
+  <div id="loginBox">
+    <h2>تسجيل الدخول</h2>
+    <input type="email" id="email" placeholder="البريد الإلكتروني">
+    <input type="password" id="password" placeholder="كلمة المرور">
+    <button id="loginBtn">دخول</button>
+    <div id="loginErr"></div>
+  </div>
+
+  <div id="dashboard">
+    <div class="topbar">
+      <div>مرحباً، <span id="userEmail"></span></div>
+      <div>
+        <button id="refreshBtn">تحديث</button>
+        <button id="csvBtn">تصدير CSV</button>
+        <button id="logoutBtn">تسجيل الخروج</button>
+      </div>
+    </div>
+
+    <div id="loadingMsg">جاري تحميل البيانات...</div>
+
+    <div id="content" style="display:none;">
+      <div class="stat-cards">
+        <div class="stat-card"><div class="num" id="totalCount">0</div><div class="lbl">إجمالي الردود</div></div>
+        <div class="stat-card"><div class="num" id="tobaccoPct">-</div><div class="lbl">نسبة استخدام التبغ</div></div>
+        <div class="stat-card"><div class="num" id="exerciseDailyPct">-</div><div class="lbl">يمارسون الرياضة يومياً</div></div>
+        <div class="stat-card"><div class="num" id="topProblem">-</div><div class="lbl">أكثر مشكلة صحية شيوعاً</div></div>
+      </div>
+
+      <div class="grid">
+        <div class="card"><h3>الفئة العمرية</h3><canvas id="chartAge"></canvas></div>
+        <div class="card"><h3>طبيعة العمل</h3><canvas id="chartWorkType"></canvas></div>
+        <div class="card"><h3>سنوات الخدمة</h3><canvas id="chartServiceYears"></canvas></div>
+        <div class="card"><h3>تقييم الخدمات الصحية</h3><canvas id="chartRating"></canvas></div>
+        <div class="card full"><h3>المشكلات الصحية الجسدية (عدد إجابات "نعم")</h3><canvas id="chartProblems"></canvas></div>
+        <div class="card full"><h3>أعراض التعرض للحرارة أثناء العمل (عدد إجابات "نعم")</h3><canvas id="chartHeat"></canvas></div>
+        <div class="card"><h3>توفر مياه الشرب وفترات الراحة</h3><canvas id="chartWaterAvail"></canvas></div>
+        <div class="card"><h3>كمية الماء اليومية</h3><canvas id="chartWaterAmt"></canvas></div>
+        <div class="card"><h3>استخدام التبغ</h3><canvas id="chartTobacco"></canvas></div>
+        <div class="card"><h3>ممارسة الرياضة</h3><canvas id="chartExercise"></canvas></div>
+        <div class="card full"><h3>الصحة النفسية (أبداً / أحياناً / غالباً)</h3><canvas id="chartPsych"></canvas></div>
+        <div class="card full"><h3>الخدمات الصحية المطلوبة</h3><canvas id="chartServices"></canvas></div>
+      </div>
+
+      <div class="card full">
+        <h3>الإجابات على السؤال المفتوح</h3>
+        <div id="openAnswersList" style="font-size:14px;line-height:2;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getFirestore, collection, getDocs
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyA8ovxv3cGURJ_6XSbf3ICoMOPHDHLM9Sc",
+  authDomain: "cced-74ca6.firebaseapp.com",
+  projectId: "cced-74ca6",
+  storageBucket: "cced-74ca6.firebasestorage.app",
+  messagingSenderId: "940577322588",
+  appId: "1:940577322588:web:86030574b4621973e55899",
+  measurementId: "G-WCF55SSPKY"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const loginBox = document.getElementById('loginBox');
+const dashboard = document.getElementById('dashboard');
+const loginErr = document.getElementById('loginErr');
+
+document.getElementById('loginBtn').addEventListener('click', async ()=>{
+  loginErr.textContent = '';
+  const email = document.getElementById('email').value.trim();
+  const pass = document.getElementById('password').value;
+  try{
+    await signInWithEmailAndPassword(auth, email, pass);
+  }catch(err){
+    loginErr.textContent = 'فشل تسجيل الدخول: تأكد من البريد وكلمة المرور';
+  }
+});
+
+document.getElementById('logoutBtn').addEventListener('click', ()=> signOut(auth));
+
+onAuthStateChanged(auth, user=>{
+  if(user){
+    loginBox.style.display = 'none';
+    dashboard.style.display = 'block';
+    document.getElementById('userEmail').textContent = user.email;
+    loadData();
+  }else{
+    loginBox.style.display = 'block';
+    dashboard.style.display = 'none';
+  }
+});
+
+document.getElementById('refreshBtn').addEventListener('click', loadData);
+
+let allDocs = [];
+const charts = {};
+
+function renderChart(id, type, labels, data, opts={}){
+  const ctx = document.getElementById(id);
+  if(charts[id]) charts[id].destroy();
+  charts[id] = new Chart(ctx, {
+    type,
+    data: {
+      labels,
+      datasets: opts.datasets || [{
+        data,
+        backgroundColor: ['#14356e','#2a5aa8','#5b8fd6','#9cc0ee','#c62828','#ef6c00','#2e7d32','#6a1b9a','#00838f','#8d6e63','#455a64','#ad1457','#f9a825','#5d4037','#039be5'],
+        borderWidth: 1
+      }]
+    },
+    options: {
+      responsive:true,
+      plugins:{
+        legend:{ display: type==='pie' || type==='doughnut' || !!opts.showLegend, position:'bottom', labels:{font:{family:'Segoe UI'}} }
+      },
+      indexAxis: opts.horizontal ? 'y' : 'x',
+      scales: (type==='bar') ? { x:{beginAtZero:true}, y:{beginAtZero:true} } : undefined
+    }
+  });
+}
+
+function countBy(arr, keyFn){
+  const map = {};
+  arr.forEach(d=>{
+    const k = keyFn(d);
+    if(k === null || k === undefined || k === '') return;
+    map[k] = (map[k]||0)+1;
+  });
+  return map;
+}
+
+async function loadData(){
+  document.getElementById('loadingMsg').style.display = 'block';
+  document.getElementById('content').style.display = 'none';
+  try{
+    const snap = await getDocs(collection(db, 'survey_responses'));
+    allDocs = snap.docs.map(d=>d.data());
+    render();
+  }catch(err){
+    document.getElementById('loadingMsg').textContent = 'تعذر تحميل البيانات: ' + err.message;
+    return;
+  }
+  document.getElementById('loadingMsg').style.display = 'none';
+  document.getElementById('content').style.display = 'block';
+}
+
+function render(){
+  const total = allDocs.length;
+  document.getElementById('totalCount').textContent = total;
+
+  // tobacco %
+  const tobaccoYes = allDocs.filter(d=>d.tobacco === 'نعم').length;
+  document.getElementById('tobaccoPct').textContent = total ? Math.round(tobaccoYes/total*100)+'%' : '-';
+
+  // exercise daily %
+  const exDaily = allDocs.filter(d=>d.exercise === 'يومياً').length;
+  document.getElementById('exerciseDailyPct').textContent = total ? Math.round(exDaily/total*100)+'%' : '-';
+
+  // age
+  const ageCounts = countBy(allDocs, d=>d.age);
+  renderChart('chartAge','pie', Object.keys(ageCounts), Object.values(ageCounts));
+
+  // work type
+  const wtCounts = countBy(allDocs, d=>d.work_type);
+  renderChart('chartWorkType','pie', Object.keys(wtCounts), Object.values(wtCounts));
+
+  // service years
+  const syCounts = countBy(allDocs, d=>d.service_years);
+  renderChart('chartServiceYears','pie', Object.keys(syCounts), Object.values(syCounts));
+
+  // rating
+  const rateCounts = countBy(allDocs, d=>d.rating);
+  renderChart('chartRating','pie', Object.keys(rateCounts), Object.values(rateCounts));
+
+  // problems: count "نعم" per problem label, across all docs' problems map
+  const problemCounts = {};
+  allDocs.forEach(d=>{
+    if(!d.problems) return;
+    Object.values(d.problems).forEach(p=>{
+      if(p && p.answer === 'نعم'){
+        problemCounts[p.label] = (problemCounts[p.label]||0)+1;
+      }
+    });
+  });
+  const probEntries = Object.entries(problemCounts).sort((a,b)=>b[1]-a[1]);
+  renderChart('chartProblems','bar', probEntries.map(e=>e[0]), probEntries.map(e=>e[1]), {horizontal:true});
+  document.getElementById('topProblem').textContent = probEntries.length ? probEntries[0][0] : '-';
+
+  // heat symptoms
+  const heatCounts = {};
+  allDocs.forEach(d=>{
+    (d.heat_symptoms||[]).forEach(h=>{
+      if(h && h.answer === 'نعم') heatCounts[h.label] = (heatCounts[h.label]||0)+1;
+    });
+  });
+  const heatEntries = Object.entries(heatCounts).sort((a,b)=>b[1]-a[1]);
+  renderChart('chartHeat','bar', heatEntries.map(e=>e[0]), heatEntries.map(e=>e[1]), {horizontal:true});
+
+  // water availability
+  const waCounts = countBy(allDocs, d=>d.water_availability);
+  renderChart('chartWaterAvail','pie', Object.keys(waCounts), Object.values(waCounts));
+
+  // water amount
+  const wamtCounts = countBy(allDocs, d=>d.water_amount);
+  renderChart('chartWaterAmt','pie', Object.keys(wamtCounts), Object.values(wamtCounts));
+
+  // tobacco
+  const tobCounts = countBy(allDocs, d=>d.tobacco);
+  renderChart('chartTobacco','doughnut', Object.keys(tobCounts), Object.values(tobCounts));
+
+  // exercise
+  const exCounts = countBy(allDocs, d=>d.exercise);
+  renderChart('chartExercise','doughnut', Object.keys(exCounts), Object.values(exCounts));
+
+  // psych: stacked bar per statement (أبداً / أحياناً / غالباً)
+  const psychLabels = [];
+  const neverArr = [], someArr = [], oftenArr = [];
+  const psychAgg = {};
+  allDocs.forEach(d=>{
+    (d.psych||[]).forEach(p=>{
+      if(!p) return;
+      if(!psychAgg[p.label]) psychAgg[p.label] = {'أبداً':0,'أحياناً':0,'غالباً':0};
+      if(p.answer && psychAgg[p.label][p.answer] !== undefined) psychAgg[p.label][p.answer]++;
+    });
+  });
+  Object.entries(psychAgg).forEach(([label, counts])=>{
+    psychLabels.push(label);
+    neverArr.push(counts['أبداً']);
+    someArr.push(counts['أحياناً']);
+    oftenArr.push(counts['غالباً']);
+  });
+  renderChart('chartPsych','bar', psychLabels, null, {
+    showLegend:true,
+    datasets:[
+      {label:'أبداً', data:neverArr, backgroundColor:'#c62828'},
+      {label:'أحياناً', data:someArr, backgroundColor:'#f9a825'},
+      {label:'غالباً', data:oftenArr, backgroundColor:'#2e7d32'}
+    ]
+  });
+  if(charts['chartPsych']){
+    charts['chartPsych'].options.scales = { x:{stacked:true}, y:{stacked:true, beginAtZero:true} };
+    charts['chartPsych'].update();
+  }
+
+  // services desired
+  const svcCounts = {};
+  allDocs.forEach(d=>{
+    (d.services_desired||[]).forEach(s=>{
+      svcCounts[s] = (svcCounts[s]||0)+1;
+    });
+  });
+  const svcEntries = Object.entries(svcCounts).sort((a,b)=>b[1]-a[1]);
+  renderChart('chartServices','bar', svcEntries.map(e=>e[0]), svcEntries.map(e=>e[1]), {horizontal:true});
+
+  // open answers
+  const openList = document.getElementById('openAnswersList');
+  const answers = allDocs.map(d=>d.open_answer).filter(Boolean);
+  openList.innerHTML = answers.length
+    ? answers.map(a=>'<div style="border-bottom:1px solid #eee;padding:6px 0;">- '+escapeHtml(a)+'</div>').join('')
+    : '<div style="color:#888;">لا توجد إجابات بعد</div>';
+}
+
+function escapeHtml(s){
+  return s.replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ---- CSV export ---- */
+document.getElementById('csvBtn').addEventListener('click', ()=>{
+  if(!allDocs.length) return;
+  const rows = allDocs.map(d=>{
+    const problemsFlat = d.problems ? Object.values(d.problems).map(p=>p.label+':'+(p.answer||'')).join(' | ') : '';
+    const heatFlat = (d.heat_symptoms||[]).map(h=>h.label+':'+(h.answer||'')).join(' | ');
+    const psychFlat = (d.psych||[]).map(p=>p.label+':'+(p.answer||'')).join(' | ');
+    return {
+      age:d.age||'', work_type:d.work_type||'', work_type_other:d.work_type_other||'',
+      service_years:d.service_years||'', water_availability:d.water_availability||'',
+      tobacco:d.tobacco||'', water_amount:d.water_amount||'', exercise:d.exercise||'',
+      rating:d.rating||'', services_desired:(d.services_desired||[]).join(', '),
+      services_other:d.services_other||'', open_answer:d.open_answer||'',
+      problems:problemsFlat, heat_symptoms:heatFlat, psych:psychFlat
+    };
+  });
+  const headers = Object.keys(rows[0]);
+  const csv = [headers.join(',')].concat(
+    rows.map(r=>headers.map(h=>'"'+String(r[h]).replace(/"/g,'""')+'"').join(','))
+  ).join('\n');
+  const blob = new Blob(['\uFEFF'+csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'survey_responses.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+</script>
+</body>
+</html>
